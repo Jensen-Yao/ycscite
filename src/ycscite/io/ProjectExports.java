@@ -26,7 +26,7 @@ public final class ProjectExports {
     }
     public static GraphCanvas canvas(ProjectStore.Bundle saved,GraphCanvas.Mode mode){
         var canvas=new GraphCanvas();canvas.setTheme(GraphCanvas.Theme.LIGHT);canvas.setClusterLabels(saved.result.clusterLabels);
-        if(saved.viewDefaults!=null){var settings=saved.viewDefaults;canvas.setNodeScale(settings.number("node_scale"));canvas.setLabelFontSize((float)(12*settings.number("label_scale")));canvas.setLabelBudget(settings.integer("label_budget"));canvas.setLinkTransparency((float)settings.number("link_opacity"));canvas.setLabelShadow(false);}
+        if(saved.viewDefaults!=null){var settings=saved.viewDefaults;canvas.setFigureStyle(FigureStyle.fromSettings(settings));canvas.setNodeScale(settings.number("node_scale"));canvas.setLabelFontSize((float)(12*settings.number("label_scale")));canvas.setLabelBudget(settings.integer("label_budget"));canvas.setLinkTransparency((float)settings.number("link_opacity"));canvas.setLabelShadow(false);}
         var views=MiniJson.obj(saved.presentation.get("canvases"));Map<String,Object> state=views.containsKey(mode.name())?MiniJson.obj(views.get(mode.name())):null;
         canvas.show(saved.result.network,mode,saved.project.name+" — "+saved.result.network.kind,state);return canvas;
     }
@@ -46,11 +46,11 @@ public final class ProjectExports {
             var visibility=restored?MiniJson.obj(views.get(mode.name())):Map.<String,Object>of();var hidden=new HashSet<>(MiniJson.arr(visibility.get("hidden")));int cutoff=visibility.get("year_cutoff") instanceof Number n?n.intValue():Integer.MAX_VALUE;
             visible=(int)saved.result.network.nodeCollection().stream().filter(node->!hidden.contains(node.id)&&(node.firstYear==Integer.MAX_VALUE?0:node.firstYear)<=cutoff).count();Files.createDirectories(out);
             for(Object format:formats)switch((String)format){
-                case "png"->{Path file=out.resolve("network.png");var image=canvas.renderImage(width,height);try{Branding.writePng(file,image,logo);}finally{image.flush();}artifacts.add(artifact("png","network.png",true));}
+                case "png"->{Path file=out.resolve("network.png");var image=canvas.renderImage(width,height);try{Branding.writePng(file,image,logo,canvas.getFigureStyle());}finally{image.flush();}artifacts.add(artifact("png","network.png",true));}
                 case "svg"->{var vector=canvas;if(!ViewState.SPATIAL.contains(mode.name())){
                     vector=canvas(saved,GraphCanvas.Mode.MERGED);if(restored){var state=vector.captureState();var original=MiniJson.obj(views.get(mode.name()));for(String field:List.of("display","hidden","highlights","year_cutoff","overlays","overlay_keys"))state.put(field,original.get(field));vector.restoreState(state);}
-                }Path file=out.resolve("network.svg");vector.writeSvg(file,width,height);Branding.svgVariants(file,logo,width,height);artifacts.add(artifact("svg","network.svg",true));}
-                case "pdf"->{Path file=out.resolve("report.pdf");var image=canvas.renderImage(width,height);try{PdfExporter.variants(file,image,saved.result.network,saved.project.name,logo);}finally{image.flush();}artifacts.add(artifact("pdf","report.pdf",true));}
+                }Path file=out.resolve("network.svg");vector.writeSvg(file,width,height);Branding.svgVariants(file,logo,width,height,canvas.getFigureStyle());artifacts.add(artifact("svg","network.svg",true));}
+                case "pdf"->{Path file=out.resolve("report.pdf");var image=canvas.renderImage(width,height);try{PdfExporter.variants(file,image,saved.result.network,saved.project.name,logo,canvas.getFigureStyle());}finally{image.flush();}artifacts.add(artifact("pdf","report.pdf",true));}
                 case "tsv"->{Exporters.writeTables(saved.result.network,saved.result.clusterLabels,out.resolve("nodes.tsv"),out.resolve("edges.tsv"));Exporters.writeClusterSummary(saved.result,out.resolve("clusters.tsv"));for(String file:List.of("nodes.tsv","edges.tsv","clusters.tsv"))artifacts.add(artifact("tsv",file,false));}
             }
         }finally{Strings.setLang(previous);}

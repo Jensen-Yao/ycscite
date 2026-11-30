@@ -1,59 +1,82 @@
-<p align="center"><img src="native/assets/logo-256.png" width="110" alt="Ycscite"></p>
+<div align="center">
+<img src="native/assets/logo-256.png" width="96" alt="Ycscite">
+<h1>Ycscite · Bibliometric workbench</h1>
+<p>Analyze literature locally. Keep the figures, parameters and verifiable tables together.</p>
+<p><a href="https://jensen-yao.github.io/ycscite/"><strong>Visit the project site</strong></a> · <a href="https://github.com/Jensen-Yao/ycscite/releases/latest"><strong>Download for Windows</strong></a> · <a href="docs/USER-GUIDE.en.md">User guide</a> · <a href="README.md">中文</a></p>
+</div>
 
-# Ycscite · Bibliometric workbench
+![Ycscite with public synthetic records](docs/images/workbench-en.png)
 
-[中文](README.md) · [User guide](docs/USER-GUIDE.en.md) · [CLI / headless](docs/HEADLESS.md) · [Methods and capabilities](docs/CAPABILITIES.md)
+> The stable download remains **v0.3.5**. Main-branch **0.3.6-dev** adds the default-nine shortcut and independent figure typography controls. These enhancements require a main-branch build; the existing release archive has not been replaced.
 
-Import literature locally, choose the individual view you need, and export charts with auditable data. The Windows desktop app, browser workbench, Rust CLI, and GUI-free NDJSON service share one configurable analysis engine.
+## One analysis engine, several ways to work
 
-The nine-chart preset covers publications, keyword co-occurrence, clusters, time zones, timelines, landscapes, bursts, authors, and institutions. Nine additional views are independently selectable: network overview, circular layout, heatmap, t-SNE, UMAP, circle packing, thematic map, contours, and observed journal citation flows.
+Windows desktop, the local Web UI, Rust CLI and NDJSON headless automation use the same engine and settings. Import CNKI, WoS, RIS, BibTeX, CSV or XML; inspect field/year coverage; choose one chart, all nine standard charts or a custom batch. Each run gets an independent folder with figures, settings, tables and a manifest.
 
-Features include import diagnostics, 13 named input formats, 10 network types, 3 clustering algorithms, 6 labelers, reusable JSON settings, optional analytical tables, bilingual controls/captions, and downloadable PNG/SVG/PDF variants with or without the user-provided brand mark. Original bibliographic labels remain in their source language.
+| Task | Available workflow |
+| --- | --- |
+| Study themes and change | Annual publications, keyword co-occurrence, clusters, time zone, timeline, landscape and bursts |
+| Study collaboration | Author and institution networks, tied to the original fields |
+| Make figure text readable | Independent upper-left summary, lower-left legend and logo fonts/sizes; readable and paper-serif presets |
+| Keep manual work | Saved node positions, filtering and per-view styles; restore in the advanced editor or re-export without a GUI |
+| Repeat an analysis | Shared settings JSON, CLI, batch jobs and headless requests |
 
-![Ycscite workbench](docs/images/workbench-en.png)
+Nine standard views plus nine optional views are available. Simplified or experimental methods are explicitly described in [capabilities and limitations](docs/CAPABILITIES.md). Graph-community clustering is not LDA, and embedding distance does not establish semantic similarity.
 
-## Get started
+## Figure text and legends
 
-Download `Ycscite-0.3.5-windows-x64.zip` from Releases and extract the **entire folder**. Launch `Ycscite.exe` or use the browser launcher. Run analysis generates the selected view; Batch export lets you choose any combination. A compact Java 21 runtime is included; the desktop shell uses system Edge WebView2. CLI/headless need neither a browser nor WebView2.
+Open **Text and legends** beside the chart:
 
-Builds from the main branch also provide Generate default nine charts in the command bar. It uses the current data and analysis settings to produce the complete nine-chart set while preserving individual and custom batch actions.
+- Summary font: 6–28 px; original, sans-serif, serif or monospace family; optional visibility.
+- Legend font: 6–24 px; independent family and 0.5–2 scale. Custom year ticks adapt to keep labels apart.
+- Logo: 0.5–3 scale; separate text size/family and branded/unbranded export choices.
+- Drag the summary, legend and logo independently; wheel to zoom and drag to pan the plot. Save the layout by redrawing the frozen network, without recomputing the analysis or overwriting earlier results. The advanced editor previews changes live and saves typography in editable projects.
+
+Sizes refer to the original figure, not interface zoom. Export resolution scales proportionally. Old settings and saved projects retain their original default appearance. Typography does not change scientific nodes, edges or metrics. See the [parameter reference](docs/FIGURE-TYPOGRAPHY.md).
+
+## Windows portable application
+
+Download the Windows x64 ZIP from [Releases](https://github.com/Jensen-Yao/ycscite/releases/latest), extract the **entire archive**, then launch `Ycscite.exe`. Java 21 is bundled. The desktop shell uses Microsoft Edge WebView2 Runtime; the Web launcher uses a browser. CLI/headless needs neither.
 
 ```powershell
 .\ycscite-cli.exe --json doctor
 .\ycscite-cli.exe inspect "D:\literature" --json
-.\ycscite-cli.exe report "D:\literature" --out "D:\report" --json
-.\ycscite-cli.exe analyze "D:\papers.bib" --network author --charts network,circular --lang en --out "D:\authors"
+.\ycscite-cli.exe report "D:\literature" --out "D:\figures" --json
+.\ycscite-cli.exe serve
+```
+
+## Automation
+
+```powershell
 .\ycscite-cli.exe config --out settings.json
+.\ycscite-cli.exe report "D:\literature" --config settings.json --out "D:\results" `
+  --set annotation_font_size=14 --set legend_font_size=11 --json
 .\ycscite-cli.exe headless --request examples/request.json
 .\ycscite-cli.exe batch examples/batch.json
 ```
 
-In the app, **Use sample** loads 72 fictional records. Choose a view, adjust the left-hand parameters, run it, and inspect the chart or data. **Batch export** explicitly selects multiple views. The **Logo** switch selects an existing variant without erasing chart pixels. **Advanced editor** preserves the separate node-editing interface.
+The new typography keys require a main-branch build. Headless reads/writes one JSON object per line; progress is stderr-only. `engine` exposes the full analysis CLI and `workbench` opens the advanced editable canvas. [Protocol and examples](docs/HEADLESS.md).
 
-## Build
+## Build from source
 
-JDK21+ and stable Rust are required. Windows desktop builds also need the MSVC build tools.
+Use JDK 21+, Rust stable and, on Windows, C++ Build Tools.
 
 ```powershell
 .\build.cmd
-cargo test --manifest-path native/Cargo.toml --locked
+cargo test --release --manifest-path native/Cargo.toml --locked
 cargo build --release --manifest-path native/Cargo.toml --locked
 native\target\release\ycscite.exe serve
 powershell -ExecutionPolicy Bypass -File tools/package-windows.ps1
 ```
 
-Use `bash build.sh` for the Java engine on Linux/macOS. CLI/Web can be built with Cargo on those systems; the distributed desktop target is Windows x64. Rust provides the client and local service; Java21 provides analysis and rendering. The algorithms have not all been rewritten in Rust.
+Linux/macOS use `bash build.sh` plus Cargo for CLI/Web. Windows/Linux have CI coverage; macOS is a source-build path, not independently verified here. The application currently consists of a **Rust client and a Java analysis engine, not an all-Rust algorithm implementation**.
 
-## Scope and methods
+## Data, output and design
 
-Charts and tables are computed from the imported records and selected settings. Reports retain analysis parameters, source-data identities and auditable tables. Simplified and experimental analyses are identified in the capability inventory and method notes. Community detection is not probabilistic topic modeling. Users import their own literature data and can configure an optional journal basemap; see `resources/jcr/README.md`.
+Analysis is local. CrossRef/OpenAlex search and explicitly configured remote models connect only when those advanced functions are called. PNG, SVG and PDF support branded/unbranded variants; transparent PNG preserves source alpha and PDF uses aspect-preserving figure pages. Journal basemaps are optional user-supplied resources.
 
-Data and default analysis remain local. Advanced online search and explicitly configured remote-model tools contact their corresponding services only when invoked. See the [method inventory](docs/CAPABILITIES.md), [protocol](docs/HEADLESS.md), and [development guide](docs/DEVELOPMENT.md).
+The [GitHub Pages site](https://jensen-yao.github.io/ycscite/) is a static showcase using [72 fictional redistributable records](examples/demo-records.tsv). Its controls change presentation of the public keyword-network SVG only. It does not run the analysis engine or upload bibliographies. No private literature, reverse-engineering material or third-party product screenshots are published.
 
-The local workspace remembers language, analysis settings, input paths, the active view and result across restarts and port changes. Web/desktop runs use separate result subdirectories. Parsed-record SHA-256 identities in `inspect` and manifests detect changed source data; existing images remain available as explicitly marked historical results.
+Uizze's local mirror informed the chart controls and technical hierarchy. The original Ycscite logo is retained; Noto Sans SC and Lora ship with OFL notices. [Design contract](docs/DESIGN.md).
 
-Editable `.csl-proj` files retain the included corpus, full analysis options, exact network and manual annotations. Download the current network as an Editable project or open it in the advanced editor; changed settings are passed to the editor rather than replaced with its older defaults. Versioned record TSV preserves multivalue content and control characters.
-
-Static PNG/SVG/PDF branding is consistent in the app, advanced editor and legacy CLI. Both variants retain the chart body; transparent PNG retains its alpha channel, and PDF uses lossless, aspect-preserving image pages with readable CJK summary labels.
-
-Saved editor projects now retain per-view manual coordinates, styles, filters and camera, with graph-bound validation. Use `project inspect` or `project export --out figures --formats png,pdf` to restore visual results without a GUI or analysis recomputation. The default is one PNG.
+[Methods and verification scope](docs/CAPABILITIES.md) · [Development](docs/DEVELOPMENT.md) · [MIT license](LICENSE)

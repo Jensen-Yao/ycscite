@@ -626,6 +626,9 @@ public final class MainFrame extends JFrame {
                 c.setLabelFontSize(size);
         });
         disp.add(fontSpin);
+        JButton figureAppearance=new JButton(Strings.isZh()?"文字、图例与标志…":"Figure text, legends and logo…");
+        figureAppearance.setAlignmentX(0);figureAppearance.setMaximumSize(new Dimension(Integer.MAX_VALUE,30));
+        figureAppearance.addActionListener(e->showFigureAppearanceDialog());disp.add(figureAppearance);
         linkLabelsCheck.setAlignmentX(0);
         linkLabelsCheck.addActionListener(e2 -> {if(syncingDisplayControls)return;
             boolean on = linkLabelsCheck.isSelected();
@@ -916,7 +919,7 @@ public final class MainFrame extends JFrame {
         if (fc.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         try {
             ycscite.io.DualMap.renderJcr(project, fc.getSelectedFile().toPath());
-            Branding.variants(fc.getSelectedFile().toPath(),includeLogo.isSelected());
+            Branding.variants(fc.getSelectedFile().toPath(),includeLogo.isSelected(),currentCanvas().getFigureStyle());
             JOptionPane.showMessageDialog(this, Strings.get("dialog.saved"));
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(this, Strings.get("dialog.fail") + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
@@ -1044,7 +1047,7 @@ public final class MainFrame extends JFrame {
         labelSlider.setValue(settings.integer("label_budget"));
         fontSpin.setValue(Math.clamp(12*settings.number("label_scale"),6,24));
         for(GraphCanvas canvas:new GraphCanvas[]{timeline,timezone,merged,tsne,circular,heatmap,landscape,umap,circlePack}){
-            canvas.setTheme(GraphCanvas.Theme.LIGHT);canvas.setNodeScale(settings.number("node_scale"));canvas.setLabelBudget(settings.integer("label_budget"));
+            canvas.setFigureStyle(ycscite.io.FigureStyle.fromSettings(settings));canvas.setTheme(GraphCanvas.Theme.LIGHT);canvas.setNodeScale(settings.number("node_scale"));canvas.setLabelBudget(settings.integer("label_budget"));
             canvas.setLabelFontSize((float)(12*settings.number("label_scale")));canvas.setLinkTransparency((float)settings.number("link_opacity"));
         }
     }
@@ -1464,6 +1467,23 @@ public final class MainFrame extends JFrame {
         spanInitialized=true;
     }
 
+    private void showFigureAppearanceDialog(){
+        GraphCanvas[] views=canvases();var previous=java.util.Arrays.stream(views).map(GraphCanvas::getFigureStyle).toList();
+        var draft=new java.util.LinkedHashMap<String,Object>((tabs.getSelectedIndex()<0?merged:currentCanvas()).getFigureStyle().map());
+        var fields=new java.util.LinkedHashMap<String,JComponent>();var panel=new JPanel(new GridBagLayout());var constraints=new GridBagConstraints();constraints.insets=new Insets(5,6,5,6);constraints.fill=GridBagConstraints.HORIZONTAL;constraints.gridy=0;
+        String[][] labels={{"annotation_font_size","左上摘要字号","Summary font size"},{"annotation_font_family","左上摘要字体","Summary font family"},{"legend_font_size","左下图例字号","Legend font size"},{"legend_font_family","图例字体","Legend font family"},{"legend_scale","图例大小倍率","Legend scale"},{"logo_scale","Logo 大小倍率","Logo scale"},{"logo_font_size","Logo 文字字号（0 自动）","Logo font size (0 auto)"},{"logo_font_family","Logo 文字字体","Logo font family"},{"show_annotations","显示参数摘要","Show summary"},{"show_legend","显示图例","Show legend"},{"annotation_offset_x","摘要水平位置","Summary horizontal offset"},{"annotation_offset_y","摘要垂直位置","Summary vertical offset"},{"legend_offset_x","图例水平位置","Legend horizontal offset"},{"legend_offset_y","图例垂直位置","Legend vertical offset"},{"logo_offset_x","Logo 水平位置","Logo horizontal offset"},{"logo_offset_y","Logo 垂直位置","Logo vertical offset"},{"graph_scale","主图缩放","Chart zoom"},{"graph_offset_x","主图水平位置","Chart horizontal offset"},{"graph_offset_y","主图垂直位置","Chart vertical offset"}};
+        Runnable update=()->{for(var entry:fields.entrySet()){JComponent field=entry.getValue();draft.put(entry.getKey(),field instanceof JSpinner spin?spin.getValue():field instanceof JCheckBox box?box.isSelected():new String[]{"auto","sans","serif","mono"}[((JComboBox<?>)field).getSelectedIndex()]);}var style=ycscite.io.FigureStyle.fromMap(draft);for(var canvas:views)canvas.setFigureStyle(style);};
+        for(String[] label:labels){String key=label[0];JComponent input;
+            if(key.endsWith("family")){var box=new JComboBox<String>(Strings.isZh()?new String[]{"原图字体","无衬线","衬线","等宽"}:new String[]{"Original","Sans serif","Serif","Monospace"});box.setSelectedIndex(java.util.List.of("auto","sans","serif","mono").indexOf(draft.get(key)));box.addActionListener(e->update.run());input=box;}
+            else if(key.startsWith("show_")){var box=new JCheckBox();box.setSelected((Boolean)draft.get(key));box.addActionListener(e->update.run());input=box;}
+            else{double min=key.contains("offset")?-4000:key.equals("graph_scale")?.2:key.equals("logo_font_size")?0:key.endsWith("scale")?.5:6,max=key.contains("offset")?4000:key.equals("graph_scale")?5:key.equals("logo_scale")?3:key.equals("legend_scale")?2:key.equals("legend_font_size")?24:28;var spin=new JSpinner(new SpinnerNumberModel(((Number)draft.get(key)).doubleValue(),min,max,key.endsWith("scale")?.1:1));spin.addChangeListener(e->update.run());input=spin;}
+            fields.put(key,input);constraints.gridx=0;constraints.weightx=0;panel.add(new JLabel(Strings.isZh()?label[1]:label[2]),constraints);constraints.gridx=1;constraints.weightx=1;panel.add(input,constraints);constraints.gridy++;
+        }
+        var preset=new JButton(Strings.isZh()?"清晰阅读预设":"Readable preset");preset.addActionListener(e->{((JSpinner)fields.get("annotation_font_size")).setValue(14.0);((JSpinner)fields.get("legend_font_size")).setValue(11.0);((JSpinner)fields.get("legend_scale")).setValue(1.4);((JSpinner)fields.get("logo_scale")).setValue(1.5);});constraints.gridx=0;constraints.gridwidth=2;panel.add(preset,constraints);
+        var scroll=new JScrollPane(panel);scroll.setPreferredSize(new Dimension(430,Math.min(520,Math.max(300,getHeight()-160))));
+        int answer=JOptionPane.showConfirmDialog(this,scroll,Strings.isZh()?"图中文字与图例 · 实时预览":"Figure text and legends · live preview",JOptionPane.OK_CANCEL_OPTION,JOptionPane.PLAIN_MESSAGE);
+        if(answer!=JOptionPane.OK_OPTION)for(int i=0;i<views.length;i++)views[i].setFigureStyle(previous.get(i));
+    }
     private GraphCanvas[] canvases(){return new GraphCanvas[]{timeline,timezone,merged,tsne,circular,heatmap,landscape,umap,circlePack};}
     private GraphCanvas.Mode modeOf(GraphCanvas canvas){return canvas==timeline?GraphCanvas.Mode.TIMELINE:canvas==timezone?GraphCanvas.Mode.TIMEZONE:canvas==merged?GraphCanvas.Mode.MERGED:canvas==tsne?GraphCanvas.Mode.TSNE:canvas==circular?GraphCanvas.Mode.CIRCULAR:canvas==heatmap?GraphCanvas.Mode.HEATMAP:canvas==landscape?GraphCanvas.Mode.LANDSCAPE:canvas==umap?GraphCanvas.Mode.UMAP:GraphCanvas.Mode.CIRCLE_PACK;}
     public Map<String,Object> capturePresentation(){
@@ -1507,9 +1527,9 @@ public final class MainFrame extends JFrame {
         if(result==null)throw new IllegalStateException("No analyzed network");
         try(var language=ycscite.I18n.language(Strings.isZh()?"zh":"en")){
             switch(format){
-                case "png"->{currentCanvas().snapshot(path,1600,1000);Branding.variants(path,includeLogo.isSelected());}
-                case "svg"->{currentCanvas().writeSvg(path,2400,1500);Branding.svgVariants(path,includeLogo.isSelected(),2400,1500);}
-                case "pdf"->{var image=currentCanvas().renderImage(1600,1000);try{PdfExporter.variants(path,image,result.network,project==null?"Ycscite":project.name,includeLogo.isSelected());}finally{image.flush();}}
+                case "png"->{currentCanvas().snapshot(path,1600,1000);Branding.variants(path,includeLogo.isSelected(),currentCanvas().getFigureStyle());}
+                case "svg"->{currentCanvas().writeSvg(path,2400,1500);Branding.svgVariants(path,includeLogo.isSelected(),2400,1500,currentCanvas().getFigureStyle());}
+                case "pdf"->{var image=currentCanvas().renderImage(1600,1000);try{PdfExporter.variants(path,image,result.network,project==null?"Ycscite":project.name,includeLogo.isSelected(),currentCanvas().getFigureStyle());}finally{image.flush();}}
                 default->throw new IllegalArgumentException("Unknown visual export: "+format);
             }
         }

@@ -6,6 +6,7 @@ import ycscite.model.GraphNode;
 import ycscite.model.Network;
 import ycscite.io.MiniJson;
 import ycscite.io.ViewState;
+import ycscite.io.FigureStyle;
 import ycscite.io.ProjectStore;
 
 import javax.swing.*;
@@ -112,6 +113,7 @@ public final class GraphCanvas extends JPanel {
     /** cluster band extents in world coords, for TIMELINE layout and the report/tests */
     private final Map<Integer, double[]> bands = new TreeMap<>();
     private int labelBudget = 25; // 原版显示 25-30 个标签 // 原版仅标最高频词 // 原版仅标高频词（视觉对比校准：原版墨水密度 22% vs 我方 43%）
+    private FigureStyle figureStyle = FigureStyle.defaults();
     private float labelFontSize = 11f;               // 标签字号（原版 ph:1327 Label Font Size）
     private boolean fisheye = false;                 /** 鱼眼视图开关 */
     private double fisheyeFocusX, fisheyeFocusY;     /** 鱼眼焦点（世界坐标）*/
@@ -649,7 +651,7 @@ public final class GraphCanvas extends JPanel {
         display.put("article_label_bg",articleLabelBg==null?null:articleLabelBg.getRGB());
         display.put("term_label_bg",termLabelBg==null?null:termLabelBg.getRGB());
         display.put("overlay_label_bg",overlayLabelBg==null?null:overlayLabelBg.getRGB());
-        state.put("display",display);
+        state.put("display",display);state.put("figure_style",figureStyle.map());
         double width=getWidth()>0?getWidth():WORLD_W,height=getHeight()>0?getHeight():WORLD_H,fit=Math.min(width/WORLD_W,height/WORLD_H);
         state.put("camera",Map.of("scale",customCamera?cameraScale:zoom/Math.max(.001,fit),"center_x",customCamera?cameraX:(width/2-offX)/zoom,"center_y",customCamera?cameraY:(height/2-offY)/zoom));
         state.put("hidden",hiddenNodes.stream().map(n->n.id).sorted().toList());state.put("focus",focusNode==null?null:focusNode.id);state.put("selected",selectedNode==null?null:selectedNode.id);state.put("expanded",expandedNode==null?null:expandedNode.id);
@@ -659,6 +661,7 @@ public final class GraphCanvas extends JPanel {
     }
     public void restoreState(Map<String,Object> value){
         var state=ViewState.checked(value,network,mode.name());var display=MiniJson.obj(state.get("display"));
+        figureStyle=FigureStyle.fromMap(state.get("figure_style"));
         fisheye=(Boolean)display.get("fisheye");
         convexHull=(Boolean)display.get("convex_hull");
         originalStyle=(Boolean)display.get("original_style");
@@ -720,6 +723,8 @@ public final class GraphCanvas extends JPanel {
     }
 
     public void setLabelBudget(int n) { this.labelBudget = n; repaint(); }
+    public FigureStyle getFigureStyle(){return figureStyle;}
+    public void setFigureStyle(FigureStyle style){figureStyle=Objects.requireNonNull(style);repaint();}
     public void setLabelFontSize(float size) { labelFontSize = Math.max(6f, Math.min(24f, size)); repaint(); }
     public float getLabelFontSize() { return labelFontSize; }
     public void setSizeMode(SizeMode m) { this.sizeMode = m; if (network != null) { computeRadius(); repaint(); } }
@@ -1241,12 +1246,14 @@ public final class GraphCanvas extends JPanel {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setColor(originalStyle ? Color.WHITE : themeBg());
         if (!transparentBg) g.fillRect(0, 0, viewportWidth(), viewportHeight());
+        Graphics2D chartGraphics=g;g=(Graphics2D)g.create();
+        g.translate(figureStyle.number("annotation_offset_x")*viewportWidth()/1320.0,figureStyle.number("annotation_offset_y")*viewportWidth()/1320.0);
         g.setColor(originalStyle ? new Color(30, 30, 30) : themeFg());
-        g.setFont(g.getFont().deriveFont(Font.BOLD, 13f));
+        g.setFont(figureStyle.font("annotation_font_family",g.getFont().deriveFont(Font.BOLD),13f*(float)(figureStyle.number("annotation_font_size")/9)));
         // 原版风格：左上参数信息面板（白底半透明小框，视觉分析确认的原版信息框）
         // 面板字号随画幅缩放（8000px 导出时 13px 太小不可读）
-        float panelScale = Math.min(1.6f, Math.max(1f, viewportWidth() / 1400f));
-        if (originalStyle && !paramPanel.isEmpty()) {
+        float panelScale = Math.min(1.6f, Math.max(1f, viewportWidth() / 1400f))*(float)(figureStyle.number("annotation_font_size")/9);
+        if (figureStyle.enabled("show_annotations") && originalStyle && !paramPanel.isEmpty()) {
             g.setFont(g.getFont().deriveFont(Font.PLAIN, 13f * panelScale));
             var fm2 = g.getFontMetrics();
             int pw = 0;
@@ -1265,10 +1272,11 @@ public final class GraphCanvas extends JPanel {
                 + (network == null ? "" : "  —  " + network.nodes.size() + Strings.get("canvas.nodes")
                 + network.edges.size() + Strings.get("canvas.links")
                 + "  [" + Strings.get("mode." + mode.name().toLowerCase()) + Strings.get("canvas.hint") + "]");
-        if (!originalStyle || paramPanel.isEmpty())
-            g.drawString(ycscite.I18n.text(head), 14, 20);
-        else
-            g.drawString(ycscite.I18n.text(head), 14, (int) (20 + paramPanel.size() * 18 * panelScale + 18 * panelScale));
+        if (figureStyle.enabled("show_annotations")) {
+            int baseline=(!originalStyle||paramPanel.isEmpty())?Math.max(20,g.getFontMetrics().getAscent()+8):(int)(20+paramPanel.size()*18*panelScale+18*panelScale);
+            g.drawString(ycscite.I18n.text(head),14,baseline);
+        }
+        g.dispose();g=chartGraphics;
         if (mode == Mode.HEATMAP && network != null) { paintHeatmap(g); return; }
         if (mode == Mode.LANDSCAPE && network != null) { paintLandscape(g); return; }
         if (network == null || pos.isEmpty()) {
@@ -1286,6 +1294,7 @@ public final class GraphCanvas extends JPanel {
         }
 
         AffineTransform saved = g.getTransform();
+        g.translate(figureStyle.number("graph_offset_x")*viewportWidth()/1320.0,figureStyle.number("graph_offset_y")*viewportWidth()/1320.0);g.translate(viewportWidth()/2.0,viewportHeight()/2.0);g.scale(figureStyle.number("graph_scale"),figureStyle.number("graph_scale"));g.translate(-viewportWidth()/2.0,-viewportHeight()/2.0);
         g.translate(offX, offY);
         g.scale(zoom, zoom);
 
@@ -1734,6 +1743,20 @@ public final class GraphCanvas extends JPanel {
 
     /** Top-right legend (dark theme) / left light legend (original style: original figure 02's left vertical color band + cluster list). */
     private void drawLegend(Graphics2D g) {
+        if(network==null||!figureStyle.enabled("show_legend"))return;
+        Graphics2D legend=(Graphics2D)g.create();
+        try{
+            legend.translate(figureStyle.number("legend_offset_x")*viewportWidth()/1320.0,figureStyle.number("legend_offset_y")*viewportWidth()/1320.0);
+            double factor=figureStyle.number("legend_scale")*figureStyle.number("legend_font_size")/8;
+            int rows=Math.min(12,Math.max(1,clusterLabels.size()));
+            factor=Math.min(factor,Math.min(Math.max(.1,(viewportWidth()-24)/280.0),Math.max(.1,(viewportHeight()-48)/(140.0+rows*16))));
+            if(!originalStyle)legend.translate(viewportWidth()*(1-factor),0);
+            legend.scale(factor,factor);
+            legend.setFont(figureStyle.font("legend_font_family",legend.getFont(),11));
+            drawLegendBody(legend);
+        }finally{legend.dispose();}
+    }
+    private void drawLegendBody(Graphics2D g) {
         if (network == null) return;
         List<Integer> cs = new ArrayList<>(clusterLabels.keySet());
         if (cs.isEmpty()) {
@@ -1846,6 +1869,30 @@ public final class GraphCanvas extends JPanel {
         g.drawString(ycscite.I18n.text(Strings.get("legend.burst")), x + 32, yy + 26);
     }
 
+    private static String svgText(String text){return text.replace("&","&amp;").replace("<","&lt;").replace("\"","&quot;");}
+    private String svgFigureAnnotations(int width,int height){
+        var svg=new StringBuilder();double scale=width/1320.0,size=figureStyle.number("annotation_font_size")*scale;
+        if(figureStyle.enabled("show_annotations")){
+            svg.append("<g id=\"ycscite-annotations\" transform=\"translate("+figureStyle.number("annotation_offset_x")*scale+" "+figureStyle.number("annotation_offset_y")*scale+")\" font-family=\"").append(figureStyle.svgFamily("annotation_font_family")).append("\" font-size=\"").append(size).append("\" fill=\"#26282c\">\n");
+            svg.append("<text x=\"").append(14*scale).append("\" y=\"").append(size*1.7).append("\" font-weight=\"bold\" font-size=\"1.333em\">").append(svgText(ycscite.I18n.text(title))).append("</text>\n");
+            String counts=network.minYear+"–"+network.maxYear+" · "+network.nodes.size()+" 节点 / "+network.edges.size()+" 边";
+            svg.append("<text x=\"").append(14*scale).append("\" y=\"").append(size*3.2).append("\">").append(svgText(ycscite.I18n.text(counts))).append("</text>\n</g>\n");
+        }
+        if(figureStyle.enabled("show_legend")){
+            double legendSize=figureStyle.number("legend_font_size")*scale,barHeight=Math.min(height*.38,185*scale*figureStyle.number("legend_scale"));
+            double barWidth=Math.max(28*scale*figureStyle.number("legend_scale"),legendSize*3.5),left=17*scale,top=height-65*scale-barHeight;
+            svg.append("<g id=\"ycscite-year-legend\" transform=\"translate("+figureStyle.number("legend_offset_x")*scale+" "+figureStyle.number("legend_offset_y")*scale+")\" font-family=\"").append(figureStyle.svgFamily("legend_font_family")).append("\" font-size=\"").append(legendSize).append("\" text-anchor=\"middle\">\n");
+            int rows=network.minYear==network.maxYear?1:Math.min(5,Math.max(2,(int)(barHeight/(legendSize*1.6))));
+            for(int i=0;i<rows;i++){
+                int year=network.maxYear-(rows==1?0:(int)Math.round(i*(network.maxYear-network.minYear)/(double)(rows-1)));Color color=yearColor(year);double y=top+i*barHeight/rows;
+                svg.append("<rect x=\"").append(left).append("\" y=\"").append(y).append("\" width=\"").append(barWidth).append("\" height=\"").append(barHeight/rows+.2).append("\" fill=\"rgb(").append(color.getRed()).append(',').append(color.getGreen()).append(',').append(color.getBlue()).append(")\"/>");
+                svg.append("<text x=\"").append(left+barWidth/2).append("\" y=\"").append(y+barHeight/rows/2+legendSize*.35).append("\" fill=\"").append(color.getRed()+color.getGreen()*2+color.getBlue()>425?"#26282c":"white").append("\">").append(year).append("</text>\n");
+            }
+            svg.append("</g>\n");
+        }
+        return svg.toString();
+    }
+
     /** Render into an image at a fixed size (headless-safe, for tests, PDF and PNG export). */
     /** SVG 矢量导出（对应原版 "View As SVG"）：白底、聚类配色、按权重节点半径、边按权重。 */
     public void writeSvg(java.nio.file.Path out, int w, int h) throws java.io.IOException {
@@ -1859,16 +1906,19 @@ public final class GraphCanvas extends JPanel {
             minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
             minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
         }
-        double s = Math.min((w - 80) / Math.max(maxX - minX, 1e-9), (h - 80) / Math.max(maxY - minY, 1e-9));
+        double annotationSize=figureStyle.number("annotation_font_size")*w/1320.0;
+        double top=figureStyle.enabled("show_annotations")?Math.max(40,annotationSize*5+24):40;
+        double s = Math.min((w - 80) / Math.max(maxX - minX, 1e-9), (h - top - 40) / Math.max(maxY - minY, 1e-9));
         StringBuilder sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"").append(w).append("\" height=\"").append(h)
           .append("\" viewBox=\"0 0 ").append(w).append(' ').append(h).append("\">\n");
         sb.append("<rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n");
+        sb.append("<g id=\"ycscite-network\" transform=\"translate(").append(figureStyle.number("graph_offset_x")*w/1320.0+w/2.0).append(' ').append(figureStyle.number("graph_offset_y")*w/1320.0+h/2.0).append(") scale(").append(figureStyle.number("graph_scale")).append(") translate(").append(-w/2.0).append(' ').append(-h/2.0).append(")\">\n");
         for (GraphEdge e : network.edges) {
             Point2D.Double a = pos.get(e.a), b = pos.get(e.b);
             if (a == null || b == null || hiddenNodes.contains(e.a)||hiddenNodes.contains(e.b)||firstYearOf(e.a)>yearCutoff||firstYearOf(e.b)>yearCutoff) continue;
             sb.append(String.format(java.util.Locale.ROOT,"<line x1=\"%.1f\" y1=\"%.1f\" x2=\"%.1f\" y2=\"%.1f\" stroke=\"#b8c4d0\" stroke-width=\"%.2f\" opacity=\"0.5\"/>%n",
-                    40 + (a.x - minX) * s, 40 + (a.y - minY) * s, 40 + (b.x - minX) * s, 40 + (b.y - minY) * s,
+                    40 + (a.x - minX) * s, top + (a.y - minY) * s, 40 + (b.x - minX) * s, top + (b.y - minY) * s,
                     Math.min(3, 0.5 + 0.3 * e.weight)));
         }
         for (GraphNode n : visibleNodes()) {
@@ -1877,12 +1927,13 @@ public final class GraphCanvas extends JPanel {
             double r = radius.getOrDefault(n, 6.0);
             Color c = PALETTE[Math.floorMod(Math.max(n.cluster, 0), PALETTE.length)];
             sb.append(String.format(java.util.Locale.ROOT,"<circle cx=\"%.1f\" cy=\"%.1f\" r=\"%.1f\" fill=\"rgb(%d,%d,%d)\" stroke=\"#333\" stroke-width=\"0.6\"/>%n",
-                    40 + (p.x - minX) * s, 40 + (p.y - minY) * s, r, c.getRed(), c.getGreen(), c.getBlue()));
+                    40 + (p.x - minX) * s, top + (p.y - minY) * s, r, c.getRed(), c.getGreen(), c.getBlue()));
             if (n.weight >= 2 || n.userLabel != null && !n.userLabel.isBlank())
-                sb.append(String.format(java.util.Locale.ROOT,"<text x=\"%.1f\" y=\"%.1f\" font-size=\"10\" fill=\"#222\" font-family=\"sans-serif\">%s</text>%n",
-                        40 + (p.x - minX) * s + r + 2, 40 + (p.y - minY) * s + 3,
+                sb.append(String.format(java.util.Locale.ROOT,"<text x=\"%.1f\" y=\"%.1f\" font-size=\"%.2f\" fill=\"#222\" font-family=\"sans-serif\">%s</text>%n",
+                        40 + (p.x - minX) * s + r + 2, top + (p.y - minY) * s + 3, (double)labelFontSize*w/1320.0,
                         (n.userLabel==null?n.label:n.userLabel).replace("&", "&amp;").replace("<", "&lt;")));
         }
+        sb.append("</g>\n");sb.append(svgFigureAnnotations(w,h));
         sb.append("</svg>\n");
         java.nio.file.Files.writeString(out, sb.toString(), java.nio.charset.StandardCharsets.UTF_8);
     }

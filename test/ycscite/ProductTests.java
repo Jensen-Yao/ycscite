@@ -12,6 +12,7 @@ public final class ProductTests {
   ProjectFidelityTests.run();
   VisualExportTests.run();
   PresentationTests.run();
+  FigureStyleTests.run();
   Path root=Files.createTempDirectory("ycscite-product-");
   Path mixed=Files.createDirectory(root.resolve("mixed"));
   Files.writeString(mixed.resolve("note.txt"),"README, not bibliographic data");

@@ -33,7 +33,7 @@ import java.util.List;
  *   ycscite doctor                                              环境与版本自检
  */
 public final class Cli {
-    public static final String VERSION = "0.3.5";
+    public static final String VERSION = "0.3.6-dev";
 
     public static int run(String[] args) {
         String language=new Parse(args).opt("lang",I18n.isEnglish()?"en":"zh");

@@ -29,6 +29,10 @@ final class NineFigureViews {
                     .thenComparing(n -> n.id);
     private final int from, to;
     private final Settings settings;
+    private final FigureStyle style;
+    private FigureLayers capture;
+    private List<Runnable> pendingAnnotations;
+    private AffineTransform figureTransform=new AffineTransform();
     private final List<Theme> themes;
 
     private record Theme(int id, int index, String name, Color color, List<GraphNode> nodes) {}
@@ -38,6 +42,7 @@ final class NineFigureViews {
     NineFigureViews(int from, int to, Network keywords) { this(from, to, keywords, new Settings()); }
     NineFigureViews(int from, int to, Network keywords, Settings settings) {
         this.settings = settings;
+        this.style = FigureStyle.fromSettings(settings);
         this.from = from;
         this.to = to;
         Map<Integer, List<GraphNode>> groups = new TreeMap<>();
@@ -525,11 +530,17 @@ final class NineFigureViews {
         }
     }
 
-    private void referencePanel(Graphics2D g, String name, Pipeline.Result r, int shown, boolean quality) {
-        g.setFont(font(12, true, false));
+    private void referencePanel(Graphics2D graphics, String name, Pipeline.Result r, int shown, boolean quality) {
+        if(pendingAnnotations!=null){pendingAnnotations.add(()->referencePanel(graphics,name,r,shown,quality));return;}
+        if(capture==null&&!style.enabled("show_annotations")){empty(graphics,shown==0,"没有可绘制的数据");return;}
+        Graphics2D g=annotationGraphics(graphics,"annotation");
+        try{
+        double scale=style.number("annotation_font_size")/9;
+        g.translate(14*(1-scale),0);g.scale(scale,scale);
+        g.setFont(style.font("annotation_font_family",font(12,true,false),12));
         g.setColor(INK);
         g.drawString(ycscite.I18n.text(name + " · Ycscite"), 14, 17);
-        g.setFont(font(9, false, false));
+        g.setFont(style.font("annotation_font_family",font(9,false,false),9));
         g.drawString(ycscite.I18n.text(from + "–" + to + (settings.english() ? " (slice=" : "（片长=") + settings.integer("slice_years") + (settings.english() ? ")" : "年）")), 14, 29);
         g.drawString(ycscite.I18n.text(settings.text("selection") + " k=" + settings.number("g_index_k") + " · " + settings.text("pruning")), 14, 40);
         int n = r.network.nodes.size(), e = r.network.edges.size();
@@ -537,7 +548,8 @@ final class NineFigureViews {
         g.drawString(ycscite.I18n.text(String.format(Locale.ROOT, "%d 节点 / %d 边 · 密度 %.4f", n, e, density)), 14, 51);
         if (quality) g.drawString(ycscite.I18n.text(String.format(Locale.ROOT, "模块度 Q=%.4f%s", r.modularity,
                 shown == n ? "" : " · 显示 " + shown + " 节点")), 14, 62);
-        empty(g, shown == 0, "没有可绘制的数据");
+        }finally{g.dispose();}
+        empty(graphics, shown == 0, "没有可绘制的数据");
     }
 
     private Color referenceYear(int year) {
@@ -546,7 +558,14 @@ final class NineFigureViews {
                 (float)Math.cos(Math.PI * t / 2));
     }
 
-    private void referenceLegend(Graphics2D g) {
+    private void referenceLegend(Graphics2D graphics) {
+        if(pendingAnnotations!=null){pendingAnnotations.add(()->referenceLegend(graphics));return;}
+        if(capture==null&&!style.enabled("show_legend"))return;
+        Graphics2D g=annotationGraphics(graphics,"legend");
+        try{referenceLegendBody(g);}finally{g.dispose();}
+    }
+    private void referenceLegendBody(Graphics2D g) {
+        if(!style.defaultLegend()){customYearLegend(g);return;}
         double left = 17, top = 568, width = 28, height = 185;
         int step = tickStep(31);
         int count = (to - from) / step + 1;
@@ -560,6 +579,23 @@ final class NineFigureViews {
             g.setFont(font((int)Math.clamp(h * .78, 5, 8), true, false));
             g.setColor(c.getRed() + c.getGreen() * 2 + c.getBlue() > 425 ? INK : Color.WHITE);
             center(g, Integer.toString(year), left + width / 2, y + h * .79);
+        }
+    }
+
+    private void customYearLegend(Graphics2D g){
+        float size=(float)style.number("legend_font_size");
+        g.setFont(style.font("legend_font_family",font(8,true,false),size));
+        double height=185*style.number("legend_scale"),top=H-65-height;
+        double width=Math.max(28*style.number("legend_scale"),g.getFontMetrics().stringWidth(Integer.toString(to))+10);
+        int target=Math.max(2,(int)(height/(size*1.5))),step=tickStep(target-1);
+        var years=new ArrayList<Integer>();for(int year=to;year>=from;year-=step)years.add(year);
+        if(years.getLast()!=from)years.add(from);
+        double row=height/years.size();
+        for(int i=0;i<years.size();i++){
+            int year=years.get(i);Color c=referenceYear(year);double y=top+i*row;
+            g.setColor(c);g.fill(new Rectangle2D.Double(17,y,width,row+.23));
+            g.setColor(c.getRed()+c.getGreen()*2+c.getBlue()>425?INK:Color.WHITE);
+            center(g,Integer.toString(year),17+width/2,y+(row+g.getFontMetrics().getAscent()-g.getFontMetrics().getDescent())/2);
         }
     }
 
@@ -665,17 +701,24 @@ final class NineFigureViews {
         return colors;
     }
 
-    private void themeLegend(Graphics2D g) {
+    private void themeLegend(Graphics2D graphics) {
+        if(pendingAnnotations!=null){pendingAnnotations.add(()->themeLegend(graphics));return;}
+        if(capture==null&&!style.enabled("show_legend"))return;
+        Graphics2D g=annotationGraphics(graphics,"legend");
+        try{
         int visible = Math.min(10, themes.size());
+        double scale=Math.min(style.number("legend_scale")*style.number("legend_font_size")/8,(H-80.0)/Math.max(18,visible*18));
+        g.translate(17*(1-scale),(H-54)*(1-scale));g.scale(scale,scale);
         int y = H - 54 - visible * 18;
         for (Theme t : themes.subList(0, visible)) {
             g.setColor(t.color);
             g.fillRect(17, y, 30, 18);
             g.setColor(INK);
-            g.setFont(font(12, true, false));
+            g.setFont(style.font("legend_font_family",font(12,true,false),12));
             center(g, "#" + t.index, 32, y + 13);
             y += 18;
         }
+        }finally{g.dispose();}
     }
 
     void themeTable(Path path) throws IOException {
@@ -740,10 +783,13 @@ final class NineFigureViews {
             end = text.offsetByCodePoints(end, -1);
         return text.substring(0, end) + "…";
     }
-    private static void title(Graphics2D g, String s) {
-        g.setFont(font(24, true, false));
-        g.setColor(INK);
-        g.drawString(ycscite.I18n.text(s), 28, 36);
+    private void title(Graphics2D graphics, String s) {
+        if(pendingAnnotations!=null){pendingAnnotations.add(()->title(graphics,s));return;}
+        if(capture==null&&!style.enabled("show_annotations"))return;
+        Graphics2D g=annotationGraphics(graphics,"annotation");try{
+        double scale=style.number("annotation_font_size")/9;g.scale(scale,scale);
+        g.setFont(style.font("annotation_font_family",font(24,true,false),24));g.setColor(INK);g.drawString(ycscite.I18n.text(s),28,36);
+        }finally{g.dispose();}
     }
     private static void empty(Graphics2D g, boolean empty, String s) {
         if (!empty) return;
@@ -768,6 +814,14 @@ final class NineFigureViews {
         g.setStroke(new BasicStroke((float)width));
         g.draw(new Ellipse2D.Double(p.x - r, p.y - r, 2 * r, 2 * r));
     }
+    private Graphics2D annotationGraphics(Graphics2D original,String key){
+        if(capture!=null)return capture.graphics(key);
+        var g=(Graphics2D)original.create();g.setTransform(figureTransform);
+        g.translate(style.number(key+"_offset_x"),style.number(key+"_offset_y"));return g;
+    }
+    private void graphTransform(Graphics2D g,int width,int height){
+        g.translate(style.number("graph_offset_x"),style.number("graph_offset_y"));g.translate(width/2.0,height/2.0);g.scale(style.number("graph_scale"),style.number("graph_scale"));g.translate(-width/2.0,-height/2.0);
+    }
     private void render(Path path, int width, int height, Consumer<Graphics2D> paint) throws IOException {
         render(path, width, height, settings.integer("image_scale"), paint);
     }
@@ -783,11 +837,19 @@ final class NineFigureViews {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            g.scale(scale, scale);
+            g.scale(scale, scale);figureTransform=g.getTransform();
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, width, height);
-            paint.accept(g);
-        } finally { g.dispose(); }
+            pendingAnnotations=new ArrayList<>();graphTransform(g,width,height);paint.accept(g);
+            var annotations=pendingAnnotations;pendingAnnotations=null;for(var draw:annotations)draw.run();
+        } finally { pendingAnnotations=null;g.dispose(); }
         if (!ImageIO.write(image, "png", path.toFile())) throw new IOException("无法写入 PNG: " + path);
+        image.flush();
+        // Base-resolution editable layers are cheap, local and free of analysis recomputation.
+        var body=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);var bg=body.createGraphics();
+        try(var layers=new FigureLayers(width,height,style)){
+            capture=layers;figureTransform=new AffineTransform();bg.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);bg.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);bg.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL,RenderingHints.VALUE_STROKE_PURE);bg.setColor(Color.WHITE);bg.fillRect(0,0,width,height);paint.accept(bg);layers.write(path,body);
+        }finally{capture=null;bg.dispose();body.flush();}
+
     }
 }

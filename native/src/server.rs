@@ -558,6 +558,19 @@ fn route(mut request: Request, shared: Arc<Shared>) {
                         json!({"ok":true,"source":"settings","pid":shared.engine.workbench(inputs,Some(language),Some(config),None,logo)?}),
                     )
                 }
+                (Method::Post, "/api/layout") => {
+                    let data=body(&mut request)?;
+                    let source_id=data["id"].as_str().ok_or("A completed report id is required")?;
+                    let chart=data["chart"].as_str().ok_or("A chart is required")?;
+                    if shared.active.lock().unwrap().is_some(){return Err("Wait for the current analysis before saving the layout".into());}
+                    let source=shared.jobs.lock().unwrap().iter().find(|j|j.id==source_id&&j.status=="complete").cloned().ok_or("Completed report not found")?;
+                    let id=new_id();let output=shared.store.join("reports").join(&id);
+                    let response=shared.engine.request(json!({"id":1,"method":"restyle_report","params":{"source":source.output,"output":output,"chart":chart,"style":data["style"]}}))?;
+                    if response["ok"]!=true{return Err(response["error"]["message"].as_str().unwrap_or("Layout rendering failed").into());}
+                    let manifest=response["result"]["manifest"].clone();
+                    shared.jobs.lock().unwrap().insert(0,Job{id:id.clone(),status:"complete".into(),output,inputs:source.inputs,logs:vec!["Layout saved; scientific analysis was not recomputed".into()],completed:1,total:1,manifest:Some(manifest),error:None});
+                    shared.persist();Ok(json!({"ok":true,"id":id,"analysis_recomputed":false}))
+                }
                 (Method::Post, "/api/validate-settings") => {
                     let data = body(&mut request)?;
                     let response = shared.engine.request(json!({"id":1,"method":"validate_settings","params":{"settings":data["settings"]}}))?;
@@ -727,6 +740,7 @@ fn route(mut request: Request, shared: Arc<Shared>) {
             "text/css; charset=utf-8",
             include_bytes!("../web/app.css").to_vec(),
         ),
+        "/layout.js" => send(request,200,"text/javascript; charset=utf-8",include_bytes!("../web/layout.js").to_vec()),
         "/app.js" => send(
             request,
             200,

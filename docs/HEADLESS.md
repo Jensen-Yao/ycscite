@@ -131,3 +131,7 @@ NDJSON uses the same entry point:
 ```
 
 In a request file these paths resolve beside that file, following the existing protocol contract. In a stream they resolve from the process working directory. Invalid requests remain isolated and the next NDJSON line can still run.
+
+## Render-only layout edits (0.3.6-dev)
+
+`restyle_report` accepts `source`, an absent independent `output`, a `chart` present in that saved report, and `style` containing only figure typography/position/zoom fields (plus `logo`). It returns a new report with `analysis_recomputed:false`. Saved network metrics, data fingerprints and scientific tables are retained; analysis-option overrides are rejected. See [figure typography](FIGURE-TYPOGRAPHY.md).

@@ -67,3 +67,7 @@ Saving retains final node positions and per-view display settings, filters, year
 The default export is one PNG, with additional formats explicitly selected. This requires neither the original input directory nor an interactive window. PNG/PDF use the full figure with saved coordinates/style; the camera is retained for the editor. Tables and the PDF metric page describe the full analyzed network; visual hiding does not remove data. `project-export.json` states whether a saved view was restored or a layout was computed.
 
 Saved analysis options identify the network that was actually computed. If analysis controls change before another run, saving retains the current result’s actual options and presentation and explains that the pending controls have not been applied. Run analysis to apply them.
+
+## Direct layout editing (0.3.6-dev)
+
+Open Text and legends for independent fonts and sizes. Drag summary, legend and logo separately; use visibility toggles, wheel zoom, plot drag, arrow keys and Fit to view. Save layout or Ctrl+S redraws the frozen network without scientific recomputation, preserving history. See [figure typography](FIGURE-TYPOGRAPHY.md).

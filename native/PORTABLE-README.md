@@ -31,3 +31,7 @@ The advanced editor's Export tab/File menu includes the logo choice. Static PNG/
 项目现可保留各视图的手动节点位置、显示样式、筛选及镜头。用 `project inspect <文件>` 查看，`project export <文件> --out figures --formats png,pdf` 无界面重导出；默认只生成PNG。高级窗口拖节点调整，拖空白平移，时间视图锁定年份横坐标。
 
 Saved projects retain per-view manual positions, display settings, filters and camera. Use `project inspect <file>` and `project export <file> --out figures --formats png,pdf` without GUI; one PNG is the default. Time-axis views keep year-encoding horizontal positions fixed.
+
+## 图中文字与直接拖动（0.3.6-dev）
+
+图谱旁打开「文字与图例」。摘要、图例和 Logo 可分别拖动、改字号 / 字体及显隐；主图可拖拽平移、滚轮缩放。点击「保存排版」或 Ctrl+S，读取冻结的分析网络重绘，不重新分析，并保留旧结果。此目录为开发预览版，未替换已有 0.3.5 稳定包。

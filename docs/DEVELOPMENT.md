@@ -42,3 +42,9 @@ The Windows editor smoke explicitly enables Java Access Bridge in its own JVM pr
 `ViewState` is the shared validator for saved data-only visual state, tied to `ProjectStore.networkFingerprint`. `GraphCanvas` captures/restores it, preserving coordinates instead of rerunning a layout. `MainFrame` saves all graph views, selection, sidebar and language; callbacks that hide or move nodes are presentation edits. Undo retains both analyzed and visual state. `ProjectExports` powers Rust `project inspect/export`, NDJSON and presentation-aware legacy `open`, with no JFrame or pipeline run.
 
 `PresentationTests` exercises actual Swing mouse events, fixed time-axis semantics, pixel-identical view/export restoration, camera resize behavior, filter recovery, invalid-state isolation, graph-identity mismatch and legacy compatibility. Editor smoke also edits the saved presentation, reopens a real Swing window, and compares PNG/PDF bytes with GUI-free project exports (SVG uses explicitly matched dimensions). The protocol smoke covers relative project request paths and first-class commands.
+
+## Direct figure layout
+
+`FigureStyle` validates shared typography, offsets and plot scale; old views default missing fields. `NineFigureViews` and `ExtensionViews` emit base-resolution scientific-body and independent annotation/legend/logo layers from the actual renderers. Web pointer editing uses original-figure coordinates. Authenticated `/api/layout` invokes `restyle_report` against saved project networks, preserving science tables and history. It accepts presentation-only patches; it cannot silently change analysis options. Regression tests cover immutable history, layer assets, saved pixels and PNG/SVG position changes.
+
+Public GitHub Pages files are in `docs/site`; all visual data comes from the redistributable synthetic corpus. Fonts are locally licensed, with a page-character subset for the static site only.

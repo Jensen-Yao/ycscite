@@ -53,35 +53,15 @@ public final class NineFigureReport {
    if(!chosen.contains(figure.key))continue;
    progress.accept("FIGURE "+(++completed)+"/"+chosen.size()+" "+settings.t(figure.title));
    Path png=out.resolve(figure.file);
-   switch(figure.key){
-    case "publications"->views.publications(p,png,data.resolve("publications.tsv"));
-    case "keywords"->views.network(keywords,png,settings.t(figure.title),false);
-    case "clusters"->views.clusters(keywords,png);
-    case "timezone"->views.timezone(keywords,png);
-    case "timeline"->views.timeline(keywords,png);
-    case "landscape"->views.landscape(png);
-    case "bursts"->views.bursts(p,keywords,png,data.resolve("bursts.tsv"));
-    case "authors","institutions"->{var r=analyze(p,settings,figure.key.equals("authors")?"author":"institution");results.put(figure.key,r);tables(data,figure.key,r);views.network(r,png,settings.t(figure.title),true);}
-    case "network"->views.network(focus,png,settings.t("网络总览"),focus.network.kind.equals(NetworkBuilders.CO_AUTHOR)||focus.network.kind.equals(NetworkBuilders.INSTITUTION));
-    case "heatmap"->extensions.heatmap(png);
-    case "circular"->extensions.circular(png);
-    case "tsne"->extensions.embedding(png,true);
-    case "umap"->extensions.embedding(png,false);
-    case "circle_pack"->extensions.circlePack(png);
-    case "thematic"->extensions.thematic(png,data.resolve("thematic-metrics.tsv"));
-    case "contour"->extensions.contour(png);
-    case "dual_map"->extensions.citationFlow(p,png,data.resolve("journal-flows.tsv"));
-    default->{GraphCanvas.Mode mode=switch(figure.key){case "circular"->GraphCanvas.Mode.CIRCULAR;case "heatmap"->GraphCanvas.Mode.HEATMAP;case "tsne"->GraphCanvas.Mode.TSNE;case "umap"->GraphCanvas.Mode.UMAP;case "circle_pack"->GraphCanvas.Mode.CIRCLE_PACK;default->GraphCanvas.Mode.MERGED;};
-      GraphCanvas canvas=canvas(focus,p,mode,settings);
-      canvas.snapshotScaled(png,1320,818,settings.integer("image_scale"));}
-   }
-   Branding.variants(png,settings.bool("logo"));
+   if(Set.of("authors","institutions").contains(figure.key)&&!results.containsKey(figure.key)){var r=analyze(p,settings,figure.key.equals("authors")?"author":"institution");results.put(figure.key,r);tables(data,figure.key,r);}
+   renderFigure(figure,p,png,data,settings,views,extensions,keywords,focus,results);
+   Branding.variants(png,settings.bool("logo"),FigureStyle.fromSettings(settings));
    generated.add(Map.of("key",figure.key,"number",FIGURES.indexOf(figure)+1,"title",settings.t(figure.title).replace("25",Integer.toString(settings.integer("burst_top"))),"file",figure.file,
-    "no_logo_file","no-logo/"+figure.file,"with_logo_file","with-logo/"+figure.file));
+    "no_logo_file","no-logo/"+figure.file,"with_logo_file","with-logo/"+figure.file,"layout_file","layers/"+figure.file.replace(".png","")+"/layout.json"));
   }
   if(settings.list("exports").contains("svg")){
    canvas(focus,p,GraphCanvas.Mode.MERGED,settings).writeSvg(out.resolve("network.svg"),2400,1500);
-   Branding.svgVariants(out.resolve("network.svg"),settings.bool("logo"),2400,1500);
+   Branding.svgVariants(out.resolve("network.svg"),settings.bool("logo"),2400,1500,FigureStyle.fromSettings(settings));
   }
   if(settings.list("exports").contains("pajek"))Exporters.writePajek(focus.network,out.resolve("network.net"));
   if(settings.list("exports").contains("gexf"))Exporters.writeGexf(focus.network,out.resolve("network.gexf"));
@@ -144,6 +124,65 @@ public final class NineFigureReport {
   Files.writeString(out.resolve("manifest.json"),MiniJson.write(manifest));index(out,p,undated,settings,generated);
   }
  }
+ private static void renderFigure(Figure figure,Project p,Path png,Path data,Settings settings,NineFigureViews views,ExtensionViews extensions,Pipeline.Result keywords,Pipeline.Result focus,Map<String,Pipeline.Result> results)throws Exception{
+   switch(figure.key){
+    case "publications"->views.publications(p,png,data.resolve("publications.tsv"));
+    case "keywords"->views.network(keywords,png,settings.t(figure.title),false);
+    case "clusters"->views.clusters(keywords,png);
+    case "timezone"->views.timezone(keywords,png);
+    case "timeline"->views.timeline(keywords,png);
+    case "landscape"->views.landscape(png);
+    case "bursts"->views.bursts(p,keywords,png,data.resolve("bursts.tsv"));
+    case "authors","institutions"->views.network(results.get(figure.key),png,settings.t(figure.title),true);
+    case "network"->views.network(focus,png,settings.t("网络总览"),focus.network.kind.equals(NetworkBuilders.CO_AUTHOR)||focus.network.kind.equals(NetworkBuilders.INSTITUTION));
+    case "heatmap"->extensions.heatmap(png);
+    case "circular"->extensions.circular(png);
+    case "tsne"->extensions.embedding(png,true);
+    case "umap"->extensions.embedding(png,false);
+    case "circle_pack"->extensions.circlePack(png);
+    case "thematic"->extensions.thematic(png,data.resolve("thematic-metrics.tsv"));
+    case "contour"->extensions.contour(png);
+    case "dual_map"->extensions.citationFlow(p,png,data.resolve("journal-flows.tsv"));
+    default->{GraphCanvas.Mode mode=switch(figure.key){case "circular"->GraphCanvas.Mode.CIRCULAR;case "heatmap"->GraphCanvas.Mode.HEATMAP;case "tsne"->GraphCanvas.Mode.TSNE;case "umap"->GraphCanvas.Mode.UMAP;case "circle_pack"->GraphCanvas.Mode.CIRCLE_PACK;default->GraphCanvas.Mode.MERGED;};
+      GraphCanvas canvas=canvas(focus,p,mode,settings);
+      canvas.snapshotScaled(png,1320,818,settings.integer("image_scale"));}
+   }
+ }
+ /** Render-only edits use the frozen saved network; they never call Pipeline.run. */
+ public static Object restyle(Map<String,Object> params)throws Exception{
+  for(String key:params.keySet())if(!Set.of("source","output","chart","style").contains(key))throw new IllegalArgumentException("Unknown layout parameter: "+key);
+  Path source=Path.of(Objects.toString(params.get("source"),"")).toAbsolutePath().normalize();
+  Path out=Path.of(Objects.toString(params.get("output"),"")).toAbsolutePath().normalize();
+  if(!Files.isDirectory(source)||out.equals(source)||out.startsWith(source)||Files.exists(out))throw new IllegalArgumentException("Layout output must be a new directory separate from its source");
+  var manifest=MiniJson.obj(MiniJson.parse(Files.readString(source.resolve("manifest.json"))));var overrides=new LinkedHashMap<>(MiniJson.obj(manifest.get("parameters")));
+  var stylePatch=MiniJson.obj(params.get("style"));for(var entry:stylePatch.entrySet()){if(!FigureStyle.DEFAULTS.containsKey(entry.getKey())&&!entry.getKey().equals("logo"))throw new IllegalArgumentException("Layout editing accepts figure style and logo only: "+entry.getKey());overrides.put(entry.getKey(),entry.getValue());}
+  String key=Objects.toString(params.get("chart"),"");var original=MiniJson.arr(manifest.get("figures")).stream().map(MiniJson::obj).filter(f->key.equals(f.get("key"))).findFirst().orElseThrow(()->new IllegalArgumentException("The requested chart is not in the source report"));
+  Figure figure=FIGURES.stream().filter(f->f.key.equals(key)).findFirst().orElseThrow();overrides.put("charts",List.of(key));var settings=new Settings(overrides);
+  var bundles=new LinkedHashMap<String,ProjectStore.Bundle>();var results=new LinkedHashMap<String,Pipeline.Result>();
+  for(Object raw:MiniJson.arr(manifest.get("project_files"))){var info=MiniJson.obj(raw);String kind=Objects.toString(info.get("kind"));var bundle=ProjectStore.load(reportFile(source,Objects.toString(info.get("file"))));if(bundle.result==null)throw new IllegalArgumentException("Source report has no analyzed network");bundles.put(kind,bundle);results.put(kind,bundle.result);}
+  var keywordBundle=bundles.get("keywords");if(keywordBundle==null)throw new IllegalArgumentException("Source report lacks its frozen keyword project");Project p=keywordBundle.project;var keywords=keywordBundle.result;var focus=results.getOrDefault("focus",keywords);
+  if(!DataFingerprint.of(p).equals(manifest.get("analysis_fingerprint")))throw new IllegalArgumentException("Saved report records no longer match the manifest");
+  Files.createDirectories(out);Path data=Files.createDirectories(out.resolve("data"));
+  for(Object file:MiniJson.arr(manifest.get("data_files")))copyReportFile(source,out,"data/"+file);
+  copyReportFile(source,out,"ycscite-logo.png");
+  for(Object raw:MiniJson.arr(manifest.get("artifacts"))){var item=MiniJson.obj(raw);if(!Set.of("svg","pdf").contains(item.get("format")))copyReportFile(source,out,Objects.toString(item.get("file")));}
+  try(var language=ycscite.I18n.language(settings.text("language"))){
+   Path png=out.resolve(figure.file);var views=new NineFigureViews(p.minYear,p.maxYear,keywords.network,settings);var extensions=new ExtensionViews(focus,p.minYear,p.maxYear,settings);
+   renderFigure(figure,p,png,data,settings,views,extensions,keywords,focus,results);Branding.variants(png,settings.bool("logo"),FigureStyle.fromSettings(settings));
+   var changed=new LinkedHashMap<String,Object>(original);changed.put("file",figure.file);changed.put("no_logo_file","no-logo/"+figure.file);changed.put("with_logo_file","with-logo/"+figure.file);changed.put("layout_file","layers/"+figure.file.replace(".png","")+"/layout.json");var generated=List.<Map<String,Object>>of(changed);
+   if(settings.list("exports").contains("svg")){canvas(focus,p,GraphCanvas.Mode.MERGED,settings).writeSvg(out.resolve("network.svg"),2400,1500);Branding.svgVariants(out.resolve("network.svg"),settings.bool("logo"),2400,1500,FigureStyle.fromSettings(settings));}
+   if(settings.list("exports").contains("pdf")){PdfExporter.writeFigures(out.resolve("report.pdf"),List.of(png));PdfExporter.writeFigures(Branding.variant(out.resolve("report.pdf"),true),List.of(out.resolve("with-logo/"+figure.file)));PdfExporter.writeFigures(Branding.variant(out.resolve("report.pdf"),false),List.of(out.resolve("no-logo/"+figure.file)));}
+   Files.writeString(out.resolve("settings.json"),MiniJson.write(settings.map()));
+   for(var entry:bundles.entrySet()){var bundle=entry.getValue();String project=MiniJson.arr(manifest.get("project_files")).stream().map(MiniJson::obj).filter(f->entry.getKey().equals(f.get("kind"))).map(f->Objects.toString(f.get("file"))).findFirst().orElseThrow();Path path=out.resolve(project);Files.createDirectories(path.getParent());ProjectStore.saveFromReport(path,bundle.project,bundle.result,bundle.options,settings);}
+   manifest.put("parameters",settings.map());manifest.put("figures",generated);manifest.put("render_only",true);manifest.put("render_source_fingerprint",manifest.get("analysis_fingerprint"));manifest.put("engine_version",ycscite.Cli.VERSION);
+   Files.writeString(out.resolve("manifest.json"),MiniJson.write(manifest));index(out,p,((Number)manifest.get("undated_records")).intValue(),settings,generated);
+   return Map.of("output",out.toString(),"manifest",manifest,"analysis_recomputed",false);
+  }
+ }
+ private static Path reportFile(Path source,String relative)throws Exception{
+  if(Path.of(relative).isAbsolute())throw new IllegalArgumentException("Report paths must be relative");Path file=source.resolve(relative).normalize();if(!file.startsWith(source)||!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||!file.toRealPath().startsWith(source.toRealPath()))throw new IllegalArgumentException("Source report file is absent or outside the report: "+relative);return file;
+ }
+ private static void copyReportFile(Path source,Path out,String relative)throws Exception{Path file=reportFile(source,relative);Path target=out.resolve(relative).normalize();if(!target.startsWith(out))throw new IllegalArgumentException("Unsafe report path");Files.createDirectories(target.getParent());Files.copy(file,target);}
  public record Included(Project project,int undated,int excluded,int duplicates){}
  public static Included prepare(Project source,Settings settings){
   Project p=new Project();p.name=source.name;int undated=0,excluded=0;
@@ -159,7 +198,7 @@ public final class NineFigureReport {
  private static double weightedSilhouette(Pipeline.Result result){double sum=0,count=0;for(var stats:result.clusterStats.values())if(stats.length>1&&Double.isFinite(stats[1])){sum+=stats[0]*stats[1];count+=stats[0];}return count>0?sum/count:0;}
  private static Pipeline.Result analyze(Project p,Settings settings,String kind){return Pipeline.run(p,settings.pipeline(kind));}
  private static GraphCanvas canvas(Pipeline.Result r,Project p,GraphCanvas.Mode mode,Settings s){
-  var c=new GraphCanvas();c.setTheme(GraphCanvas.Theme.LIGHT);c.setClusterLabels(r.clusterLabels);c.setNodeScale(s.number("node_scale"));c.setLabelFontSize((float)(12*s.number("label_scale")));
+  var c=new GraphCanvas();c.setFigureStyle(FigureStyle.fromSettings(s));c.setTheme(GraphCanvas.Theme.LIGHT);c.setClusterLabels(r.clusterLabels);c.setNodeScale(s.number("node_scale"));c.setLabelFontSize((float)(12*s.number("label_scale")));
   c.setLabelBudget(s.integer("label_budget"));c.setLinkTransparency((float)s.number("link_opacity"));c.show(r.network,mode,p.name);return c;
  }
  private static void tables(Path dir,String name,Pipeline.Result r)throws Exception{

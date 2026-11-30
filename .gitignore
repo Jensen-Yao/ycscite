@@ -43,3 +43,6 @@ Thumbs.db
 /imports/
 /reports/
 /webview/
+
+# Private design gate and browser QA state
+/.taste-skill/

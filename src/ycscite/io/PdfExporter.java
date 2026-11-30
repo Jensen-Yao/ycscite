@@ -60,8 +60,9 @@ public final class PdfExporter {
  public static void write(Path out,BufferedImage graph,Network network,String title)throws IOException{
   var table=summary(network,title);try{writeRasterPages(out,List.of(raster(graph),raster(table)));}finally{table.flush();}
  }
- public static void variants(Path out,BufferedImage graph,Network network,String title,boolean showLogo)throws IOException{
-  var table=summary(network,title);try(var picture=Branding.images(graph);var summary=Branding.images(table)){
+ public static void variants(Path out,BufferedImage graph,Network network,String title,boolean showLogo)throws IOException{variants(out,graph,network,title,showLogo,FigureStyle.defaults());}
+ public static void variants(Path out,BufferedImage graph,Network network,String title,boolean showLogo,FigureStyle style)throws IOException{
+  var table=summary(network,title);try(var picture=Branding.images(graph,style);var summary=Branding.images(table,style)){
    writeRasterPages(Branding.variant(out,false),List.of(raster(picture.plain()),raster(summary.plain())));
    writeRasterPages(Branding.variant(out,true),List.of(raster(picture.branded()),raster(summary.branded())));
    Files.copy(Branding.variant(out,showLogo),out,StandardCopyOption.REPLACE_EXISTING);

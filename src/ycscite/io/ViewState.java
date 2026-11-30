@@ -7,7 +7,7 @@ import java.util.*;
 public final class ViewState {
     public static final Set<String> MODES=Set.of("TIMELINE","TIMEZONE","MERGED","TSNE","CIRCULAR","HEATMAP","LANDSCAPE","UMAP","CIRCLE_PACK");
     public static final Set<String> SPATIAL=Set.of("TIMELINE","TIMEZONE","MERGED","TSNE","CIRCULAR","UMAP","CIRCLE_PACK");
-    private static final Set<String> FIELDS=Set.of("schema_version","network_fingerprint","mode","title","positions","bands","display","camera","hidden","focus","selected","expanded","highlight_cluster","highlights","overlays","overlay_keys","parameter_lines","year_cutoff");
+    private static final Set<String> FIELDS=Set.of("schema_version","network_fingerprint","mode","title","positions","bands","display","camera","hidden","focus","selected","expanded","highlight_cluster","highlights","overlays","overlay_keys","parameter_lines","year_cutoff","figure_style");
     private static final Set<String> BOOLEANS=Set.of("fisheye","convex_hull","original_style","weighted_links","curved_links","cluster_links","effects_3d","link_labels","cluster_ids","citation_counts","cluster_label_colors","single_color_links","publication_types","label_shadow","transparent");
     private static final Map<String,String[]> CHOICES=Map.of("theme",new String[]{"DARK","LIGHT","SEPIA"},"size_mode",new String[]{"FREQ","SIGMA","CENTRALITY","DEGREE","EIGEN","PAGERANK","ENTROPY","RELATIVE_ENTROPY","INFO_BIAS","UNIFORM"},"shape",new String[]{"CIRCLE","DIAMOND","SQUARE"},"layout",new String[]{"LINLOG","KAMADA_KAWAI","FORCE_DIRECTED"});
     private static final Map<String,double[]> RANGES=Map.ofEntries(Map.entry("label_budget",new double[]{0,Integer.MAX_VALUE}),Map.entry("font_size",new double[]{6,24}),Map.entry("label_angle",new double[]{-180,180}),Map.entry("node_scale",new double[]{.25,4}),Map.entry("link_opacity",new double[]{0,1}),Map.entry("kcore",new double[]{0,100000}),Map.entry("fill_pattern",new double[]{0,3}),Map.entry("label_attempts",new double[]{10,1000}),Map.entry("fisheye_x",new double[]{-1e6,1e6}),Map.entry("fisheye_y",new double[]{-1e6,1e6}),Map.entry("fisheye_strength",new double[]{0,100}));
@@ -24,7 +24,7 @@ public final class ViewState {
     private static void pair(Object value,String field){var a=list(value,field,2);if(a.size()!=2)throw invalid(field+" needs two coordinates");number(a.get(0),field,-1e6,1e6);number(a.get(1),field,-1e6,1e6);}
     private static void node(Object value,String field,Network graph){if(value!=null&&!graph.nodes.containsKey(text(value,field)))throw invalid(field+" references an absent node");}
     public static Map<String,Object> checked(Object value,Network graph,String mode){
-        var m=object(value,"view");only(m,FIELDS,"view");if(integer(m.get("schema_version"),"schema_version",1,1)!=1)throw invalid("unknown schema");
+        var m=object(value,"view");only(m,FIELDS,"view");if(m.containsKey("figure_style"))FigureStyle.fromMap(m.get("figure_style"));if(integer(m.get("schema_version"),"schema_version",1,1)!=1)throw invalid("unknown schema");
         String selected=text(m.get("mode"),"mode");if(!MODES.contains(selected)||mode!=null&&!mode.equals(selected))throw invalid("mode does not match the requested canvas");
         if(!ProjectStore.networkFingerprint(graph).equals(m.get("network_fingerprint")))throw invalid("the layout belongs to a different analyzed network");text(m.get("title"),"title");
         var positions=object(m.get("positions"),"positions");if(SPATIAL.contains(selected)&&positions.size()!=graph.nodes.size())throw invalid("node positions are incomplete");

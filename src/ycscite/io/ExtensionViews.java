@@ -19,6 +19,8 @@ final class ExtensionViews {
     private static final Color[] COLORS={new Color(52,111,155),new Color(48,145,132),new Color(211,149,65),new Color(186,100,100),new Color(115,137,83),new Color(79,151,182),new Color(163,126,87),new Color(105,116,157),new Color(158,143,76),new Color(91,139,123)};
     private static final Comparator<GraphNode> ORDER=Comparator.comparingInt((GraphNode n)->n.weight).reversed().thenComparing(n->n.id);
     private final Settings settings;
+    private final FigureStyle style;
+    private boolean layerMode=false;private FigureLayers capture;private AffineTransform figureTransform;private String activeKey,headerTitle,headerSubtitle,fontOverride;private Project lastProject;private final List<int[]> pendingLegends=new ArrayList<>();
     private final Pipeline.Result result;
     private final Network network;
     private final int from,to;
@@ -26,7 +28,7 @@ final class ExtensionViews {
     private record Group(int id,String label,List<GraphNode> nodes,Color color){}
     private record Disk(double x,double y,double radius){}
     ExtensionViews(Pipeline.Result result,int from,int to,Settings settings){
-        this.result=result;this.network=result.network;this.from=from;this.to=to;this.settings=settings;
+        this.result=result;this.network=result.network;this.from=from;this.to=to;this.settings=settings;this.style=FigureStyle.fromSettings(settings);
         var map=new TreeMap<Integer,List<GraphNode>>();
         for(var node:network.nodeCollection())map.computeIfAbsent(node.cluster,k->new ArrayList<>()).add(node);
         var sorted=new ArrayList<>(map.entrySet());
@@ -35,23 +37,36 @@ final class ExtensionViews {
         for(var entry:sorted){entry.getValue().sort(ORDER);groups.add(new Group(entry.getKey(),entry.getValue().getFirst().label,entry.getValue(),COLORS[groups.size()%COLORS.length]));}
     }
     private String t(String zh,String en){return settings.english()?en:zh;}
-    private Font font(int size){return new Font("Microsoft YaHei",Font.PLAIN,size);}
+    private Font font(int size){Font font=new Font("Microsoft YaHei",Font.PLAIN,size);return fontOverride==null?font:FigureStyle.logicalFont(fontOverride,font,size);}
     private void text(Graphics2D g,String value,double x,double y,int size,Color color){g.setFont(font(size));g.setColor(color);g.drawString(value,(float)x,(float)y);}
     private String fit(Graphics2D g,String value,int width){if(value==null)return "";if(g.getFontMetrics().stringWidth(value)<=width)return value;while(!value.isEmpty()&&g.getFontMetrics().stringWidth(value+"…")>width)value=value.substring(0,value.offsetByCodePoints(value.length(),-1));return value+"…";}
     private BufferedImage image(){return new BufferedImage(W*settings.integer("image_scale"),H*settings.integer("image_scale"),BufferedImage.TYPE_INT_RGB);}
     private Graphics2D graphics(BufferedImage image,String title,String subtitle){
         Graphics2D g=image.createGraphics();g.scale(settings.integer("image_scale"),settings.integer("image_scale"));
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g.setColor(Color.WHITE);g.fillRect(0,0,W,H);text(g,title,54,48,25,INK);text(g,subtitle,54,77,12,MUTED);
-        g.setColor(GRID);g.drawLine(54,96,W-54,96);return g;
+        g.setColor(Color.WHITE);g.fillRect(0,0,W,H);figureTransform=g.getTransform();headerTitle=title;headerSubtitle=subtitle;pendingLegends.clear();
+        if(layerMode)drawHeader(g);else{g.translate(style.number("graph_offset_x"),style.number("graph_offset_y"));g.translate(W/2.0,H/2.0);g.scale(style.number("graph_scale"),style.number("graph_scale"));g.translate(-W/2.0,-H/2.0);}return g;
     }
-    private void save(Graphics2D g,BufferedImage image,Path path)throws IOException{g.dispose();ImageIO.write(image,"png",path.toFile());}
+    private void save(Graphics2D g,BufferedImage image,Path path)throws IOException{
+        try{
+            if(layerMode){capture.write(path,image);return;}
+            drawHeader(g);for(int[] position:pendingLegends)drawLegend(g,position[0],position[1]);ImageIO.write(image,"png",path.toFile());
+        }finally{g.dispose();image.flush();}
+        var values=new LinkedHashMap<String,Object>(settings.map());values.put("image_scale",1);values.put("graph_scale",1.0);for(String key:List.of("graph_offset_x","graph_offset_y","annotation_offset_x","annotation_offset_y","legend_offset_x","legend_offset_y","logo_offset_x","logo_offset_y"))values.put(key,0.0);
+        var preview=new ExtensionViews(result,from,to,new Settings(values));preview.layerMode=true;try(var layers=new FigureLayers(W,H,style)){preview.capture=layers;preview.draw(activeKey,path,lastProject);}
+    }
+    private void draw(String key,Path path,Project project)throws IOException{switch(key){case "heatmap"->heatmap(path);case "circular"->circular(path);case "tsne"->embedding(path,true);case "umap"->embedding(path,false);case "circle_pack"->circlePack(path);case "contour"->contour(path);case "thematic"->thematic(path,path.getParent().resolve("data/thematic-metrics.tsv"));case "dual_map"->citationFlow(project,path,path.getParent().resolve("data/journal-flows.tsv"));default->throw new IOException("Unknown extension view");}}
+    private Graphics2D layerGraphics(Graphics2D original,String key){if(layerMode)return capture.graphics(key);var g=(Graphics2D)original.create();g.setTransform(figureTransform);g.translate(style.number(key+"_offset_x"),style.number(key+"_offset_y"));return g;}
+    private void drawHeader(Graphics2D original){if(!layerMode&&!style.enabled("show_annotations"))return;var g=layerGraphics(original,"annotation");String previous=fontOverride;try{fontOverride=(String)style.map().get("annotation_font_family");double scale=style.number("annotation_font_size")/9;g.translate(54*(1-scale),0);g.scale(scale,scale);text(g,headerTitle,54,48,25,INK);text(g,headerSubtitle,54,77,12,MUTED);g.setColor(GRID);g.drawLine(54,96,W-54,96);}finally{fontOverride=previous;g.dispose();}}
+
     private String clusterName(Group group){return (group.id>0?"#"+(group.id-1):t("未归类","Unassigned"))+"  "+group.label;}
     private String meta(){return from+"–"+to+"  ·  "+network.nodes.size()+t(" 个节点 · "," nodes · ")+network.edges.size()+t(" 条连接"," links");}
     private void empty(Graphics2D g,String message){text(g,t("暂无可绘制数据","No data to display"),450,360,23,INK);text(g,message,240,397,14,MUTED);}
     private Color color(GraphNode node){return groups.stream().filter(c->c.id==node.cluster).map(Group::color).findFirst().orElse(COLORS[0]);}
     private double radius(GraphNode node){int max=network.nodeCollection().stream().mapToInt(n->n.weight).max().orElse(1);return (2.6+8*Math.sqrt(node.weight/(double)Math.max(1,max)))*settings.number("node_scale");}
-    private void legend(Graphics2D g,int x,int y){
+    private void legend(Graphics2D g,int x,int y){if(layerMode)drawLegend(g,x,y);else pendingLegends.add(new int[]{x,y});}
+    private void drawLegend(Graphics2D original,int x,int y){
+        if(!layerMode&&!style.enabled("show_legend"))return;var g=layerGraphics(original,"legend");String previous=fontOverride;try{fontOverride=(String)style.map().get("legend_font_family");double scale=style.number("legend_scale")*style.number("legend_font_size")/8;int rows=Math.min(12,groups.size());double boxHeight=110+rows*32;scale=Math.min(scale,Math.min((W-24)/220.0,(H-36)/boxHeight));double anchorX=Math.max(12,Math.min(x,W-220*scale-12)),anchorY=Math.max(12,Math.min(y,H-boxHeight*scale-12));g.translate(anchorX-x*scale,anchorY-y*scale);g.scale(scale,scale);
         text(g,t("聚类 / 节点数","Cluster / nodes"),x,y,13,INK);int line=0;
         for(var group:groups.stream().limit(12).toList()){
             int yy=y+30+line++*32;g.setColor(group.color);g.fill(new Ellipse2D.Double(x,yy-9,7,7));
@@ -61,6 +76,7 @@ final class ExtensionViews {
         if(groups.size()>12)text(g,t("其余聚类见节点数据表","More clusters in node table"),x,y+line*32+33,11,MUTED);
         int yy=Math.min(688,y+line*32+80);text(g,t("节点大小：词项频次","Node size: occurrence frequency"),x,yy,11,MUTED);
         text(g,t("节点颜色：聚类","Node color: cluster"),x,yy+23,11,MUTED);
+        }finally{fontOverride=previous;g.dispose();}
     }
     private void nodes(Graphics2D g,Map<GraphNode,Point2D.Double> points,boolean edges){
         if(edges){g.setStroke(new BasicStroke(.7f));for(var edge:network.edges){var a=points.get(edge.a);var b=points.get(edge.b);if(a==null||b==null)continue;var c=edge.a.cluster==edge.b.cluster?color(edge.a):new Color(155,165,176);g.setColor(new Color(c.getRed(),c.getGreen(),c.getBlue(),(int)(46*settings.number("link_opacity"))));g.draw(new Line2D.Double(a,b));}}
@@ -82,7 +98,7 @@ final class ExtensionViews {
     }
     private double[][] activity(int count){double[][] a=new double[count][to-from+1];for(int i=0;i<count;i++)for(var node:groups.get(i).nodes)for(var entry:node.countsByYear.entrySet())if(entry.getKey()>=from&&entry.getKey()<=to)a[i][entry.getKey()-from]+=entry.getValue();return a;}
     private Color heat(double value){double t=Math.clamp(value,0,1);int[][] stops={{247,250,252},{209,230,236},{119,184,196},{46,125,155},{24,73,112}};double position=t*4;int i=Math.min(3,(int)position);double f=position-i;return new Color((int)(stops[i][0]*(1-f)+stops[i+1][0]*f),(int)(stops[i][1]*(1-f)+stops[i+1][1]*f),(int)(stops[i][2]*(1-f)+stops[i+1][2]*f));}
-    void heatmap(Path path)throws IOException{
+    void heatmap(Path path)throws IOException{activeKey="heatmap";
         var image=image();var g=graphics(image,t("聚类年度活动热力图","Annual cluster activity"),t("颜色表示该聚类在每年的词项出现总次数；所有单元格使用同一线性色标。","Color encodes annual term occurrences per cluster, on one shared linear scale."));
         int count=Math.min(18,groups.size()),years=to-from+1;double[][] a=activity(count);double maximum=1;for(var row:a)for(double value:row)maximum=Math.max(maximum,value);
         int left=290,right=1160,top=145,bottom=688;double cw=(right-left)/(double)years,ch=(bottom-top)/(double)Math.max(1,count);
@@ -94,7 +110,7 @@ final class ExtensionViews {
         int bx=1210,by=top,bh=260;for(int i=0;i<bh;i++){g.setColor(heat(1-i/(double)bh));g.drawLine(bx,by+i,bx+14,by+i);}text(g,Integer.toString((int)maximum),bx-2,by-10,11,MUTED);text(g,"0",bx+2,by+bh+19,11,MUTED);text(g,t("频次","Count"),bx-7,by+bh+45,12,INK);
         text(g,t("按聚类规模排序 · 展示 ","Ranked by cluster size · showing ")+count+" / "+groups.size()+t(" 个聚类 · 全部频次见数据表"," clusters · full counts in the data table"),54,781,12,MUTED);save(g,image,path);
     }
-    void circular(Path path)throws IOException{
+    void circular(Path path)throws IOException{activeKey="circular";
         var image=image();var g=graphics(image,t("环形聚类网络","Circular cluster network"),meta()+t(" · 节点按聚类分组排列"," · nodes grouped by cluster"));
         if(network.nodes.isEmpty()){empty(g,t("当前网络没有节点。","The current network has no nodes."));save(g,image,path);return;}
         double cx=530,cy=426,r=248;Map<GraphNode,Point2D.Double> points=new LinkedHashMap<>();Map<Group,double[]> arcs=new LinkedHashMap<>();
@@ -109,7 +125,7 @@ final class ExtensionViews {
             for(int i=0;i<labels.size();i++){var node=labels.get(i);var p=points.get(node);double yy=Math.clamp(Math.max(p.y,previous+22),145,709-(labels.size()-1-i)*22);previous=yy;int x=side<0?88:818;int end=side<0?242:810;g.setColor(GRID.darker());g.setStroke(new BasicStroke(.7f));g.draw(new Path2D.Double(){ {moveTo(p.x,p.y);lineTo(side<0?255:805,yy);lineTo(end,yy);} });g.setFont(font((int)(12*settings.number("label_scale"))));String label=fit(g,node.label,142);int width=g.getFontMetrics().stringWidth(label);text(g,label,side<0?end-width-5:x,yy+4,g.getFont().getSize(),INK);}}
         legend(g,1020,142);text(g,t("细线表示实际共现关系；曲线仅用于排版，不表示方向。","Curves represent observed undirected links; curvature carries no metric."),54,781,12,MUTED);save(g,image,path);
     }
-    void embedding(Path path,boolean tsne)throws IOException{
+    void embedding(Path path,boolean tsne)throws IOException{activeKey=tsne?"tsne":"umap";
         var image=image();var g=graphics(image,tsne?t("t-SNE 结构嵌入（实验）","t-SNE structural embedding · experimental"):t("UMAP 近似结构嵌入（实验）","Approximate UMAP structural embedding · experimental"),meta());
         if(network.nodes.isEmpty()){empty(g,t("当前网络没有节点。","The current network has no nodes."));save(g,image,path);return;}
         var nodes=new ArrayList<>(network.nodeCollection());Map<GraphNode,Point2D.Double> raw;
@@ -126,7 +142,7 @@ final class ExtensionViews {
             if(best==null){double x=placed.stream().mapToDouble(d->d.x+d.radius).max().orElse(0)+r+2;best=new Disk(x,0,r);}placed.add(best);
         }return placed;
     }
-    void circlePack(Path path)throws IOException{
+    void circlePack(Path path)throws IOException{activeKey="circle_pack";
         var image=image();var g=graphics(image,t("聚类圆形打包（探索）","Cluster circle packing · exploratory"),meta()+t(" · 小圆面积表示节点频次"," · inner circle area encodes node frequency"));
         var shown=groups.stream().limit(12).toList();if(shown.isEmpty()){empty(g,t("当前网络没有节点。","The current network has no nodes."));save(g,image,path);return;}
         List<List<Disk>> contents=new ArrayList<>();List<Double> radii=new ArrayList<>();for(var group:shown){var packed=pack(group.nodes.stream().map(n->Math.sqrt(Math.max(1,n.weight))).toList());contents.add(packed);radii.add(packed.stream().mapToDouble(d->Math.hypot(d.x,d.y)+d.radius).max().orElse(1)+4);}
@@ -135,7 +151,7 @@ final class ExtensionViews {
         legend(g,1020,142);text(g,t("展示规模最大的 ","Showing the largest ")+shown.size()+t(" 个聚类；外圈包含留白，面积不能用来比较聚类频次。"," clusters; outer-circle area includes packing space and does not encode frequency."),54,781,12,MUTED);save(g,image,path);
     }
 
-    void contour(Path path)throws IOException{
+    void contour(Path path)throws IOException{activeKey="contour";
         var image=image();var g=graphics(image,t("聚类活动等值线（实验）","Cluster activity contours · experimental"),t("按年份和聚类序号平滑词项频次；聚类轴为分类顺序，不是连续语义空间。","Term counts smoothed over years and cluster order; cluster order is categorical, not semantic distance."));
         int count=Math.min(16,groups.size()),years=to-from+1;
         if(count==0){empty(g,t("当前网络没有节点。","The current network has no nodes."));save(g,image,path);return;}
@@ -151,7 +167,7 @@ final class ExtensionViews {
         for(int i=0;i<240;i++){g.setColor(heat(1-i/240.0));g.drawLine(1212,top+i,1227,top+i);}text(g,String.format(Locale.ROOT,"%.1f",max),1204,top-12,11,MUTED);text(g,"0",1215,top+263,11,MUTED);text(g,t("平滑频次","Smoothed"),1192,top+289,11,MUTED);
         text(g,t("仅用于活动趋势探索；定量比较请使用年度活动热力图及原始频次表。","For exploratory trends; use the activity heatmap and raw counts for quantitative comparisons."),54,781,12,MUTED);save(g,image,path);
     }
-    void thematic(Path path,Path table)throws IOException{
+    void thematic(Path path,Path table)throws IOException{activeKey="thematic";
         var rows=ThematicMap.metrics(result);Files.writeString(table,ThematicMap.table(rows));
         var image=image();var g=graphics(image,t("主题战略图","Thematic strategic map"),t("横轴：簇外连接总强度 · 纵轴：100 × 簇内连接强度 / 节点数 · 气泡面积：节点数","X: external link strength · Y: 100 × internal link strength / nodes · bubble area: nodes"));
         if(rows.isEmpty()){empty(g,t("当前网络没有可比较的聚类。","The current network has no comparable clusters."));save(g,image,path);return;}
@@ -166,7 +182,7 @@ final class ExtensionViews {
         text(g,t("如何阅读","Reading the map"),1020,157,13,INK);String[][] help={{"右上：高密度、高外联","Upper right: dense, connected"},{"左上：高密度、低外联","Upper left: dense, specialized"},{"右下：低密度、高外联","Lower right: connected, sparse"},{"左下：低密度、低外联","Lower left: sparse, peripheral"},{"虚线：本次聚类指标均值","Dashed lines: cluster means"},{"颜色仅区分聚类","Color identifies clusters"},{"坐标不表示主题年龄","Axes do not encode topic age"}};for(int a=0;a<help.length;a++)text(g,t(help[a][0],help[a][1]),1020,193+a*32,11,MUTED);
         text(g,t("这些指标基于当前网络与连接权重；不据此单独判定主题是否新兴或衰退。","Metrics depend on the selected network and weights; this plot alone does not establish emergence or decline."),54,786,12,MUTED);save(g,image,path);
     }
-    void citationFlow(Project project,Path path,Path table)throws IOException{
+    void citationFlow(Project project,Path path,Path table)throws IOException{activeKey="dual_map";lastProject=project;
         Map<String,Map<String,Integer>> links=new TreeMap<>();int references=0,parsed=0;
         for(var record:project.records)for(var raw:record.citedRefs){references++;var ref=CitedRef.parse(raw);if(ref==null||ref.source.isBlank()||ref.year<=0||record.source==null||record.source.isBlank())continue;parsed++;links.computeIfAbsent(record.source.strip(),k->new TreeMap<>()).merge(ref.source.strip().toUpperCase(Locale.ROOT),1,Integer::sum);}
         var text=new StringBuilder("citing_journal\tcited_journal\tcitations\n");Map<String,Integer> leftCounts=new TreeMap<>(),rightCounts=new TreeMap<>();for(var entry:links.entrySet())for(var target:entry.getValue().entrySet()){leftCounts.merge(entry.getKey(),target.getValue(),Integer::sum);rightCounts.merge(target.getKey(),target.getValue(),Integer::sum);text.append(entry.getKey().replace('\t',' ')).append('\t').append(target.getKey().replace('\t',' ')).append('\t').append(target.getValue()).append('\n');}Files.writeString(table,text);

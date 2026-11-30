@@ -22,6 +22,7 @@ public final class Settings {
         d.put("burst_transition",.45); d.put("burst_min_years",2); d.put("burst_top",25);
         d.put("image_scale",4); d.put("node_scale",1.0); d.put("label_scale",1.0); d.put("link_opacity",1.0); d.put("label_budget",23);
         d.put("tsne_perplexity",15.0);d.put("tsne_iterations",600);d.put("umap_iterations",300);d.put("embedding_seed",42);
+        d.putAll(ycscite.io.FigureStyle.DEFAULTS);
         d.put("charts",List.of("publications","keywords","clusters","timezone","timeline","landscape","bursts","authors","institutions"));
         d.put("analysis_modules",List.of("citation"));
         d.put("exports",List.of("png","tsv","html")); d.put("exclude_words",List.of());
@@ -43,6 +44,7 @@ public final class Settings {
     private void choice(String key,String...choices){if(Arrays.stream(choices).noneMatch(text(key)::equals))throw new IllegalArgumentException(key+" must be one of "+Arrays.toString(choices));}
     private void range(String key,double lo,double hi){double n=number(key);if(n<lo||n>hi)throw new IllegalArgumentException(key+" must be "+lo+".."+hi);}
     public void validate(){
+        ycscite.io.FigureStyle.fromSettings(this);
         choice("language","zh","en");choice("selection","gindex","topn","topnpct");choice("pruning","none","mst","pathfinder");
         choice("clustering","modularity","spectral","em");choice("labeling","llr","lsi","isikw","tfidf","mi","kcore");
         choice("network","keyword","term","author","institution","cocitation","coupling","aca","jca","country","category");
