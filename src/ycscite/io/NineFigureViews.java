@@ -814,6 +814,9 @@ final class NineFigureViews {
         g.setStroke(new BasicStroke((float)width));
         g.draw(new Ellipse2D.Double(p.x - r, p.y - r, 2 * r, 2 * r));
     }
+    private boolean originalAnnotationLayout(){
+        return FigureStyle.DEFAULTS.entrySet().stream().allMatch(entry->{Object value=style.map().get(entry.getKey()),original=entry.getValue();return value instanceof Number a&&original instanceof Number b?a.doubleValue()==b.doubleValue():Objects.equals(value,original);});
+    }
     private Graphics2D annotationGraphics(Graphics2D original,String key){
         if(capture!=null)return capture.graphics(key);
         var g=(Graphics2D)original.create();g.setTransform(figureTransform);
@@ -840,8 +843,8 @@ final class NineFigureViews {
             g.scale(scale, scale);figureTransform=g.getTransform();
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, width, height);
-            pendingAnnotations=new ArrayList<>();graphTransform(g,width,height);paint.accept(g);
-            var annotations=pendingAnnotations;pendingAnnotations=null;for(var draw:annotations)draw.run();
+            pendingAnnotations=originalAnnotationLayout()?null:new ArrayList<>();graphTransform(g,width,height);paint.accept(g);
+            var annotations=pendingAnnotations;pendingAnnotations=null;if(annotations!=null)for(var draw:annotations)draw.run();
         } finally { pendingAnnotations=null;g.dispose(); }
         if (!ImageIO.write(image, "png", path.toFile())) throw new IOException("无法写入 PNG: " + path);
         image.flush();
