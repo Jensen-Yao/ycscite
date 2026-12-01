@@ -8,7 +8,9 @@
 
 ![使用公开合成文献的 Ycscite 工作台](docs/images/workbench-zh.png)
 
-> **版本说明**：稳定下载仍为 **v0.3.5**。主分支 **0.3.6-dev** 新增「一键默认九图」与「文字与图例」直达入口；新的独立字体调节功能需要主分支构建，不把已有稳定包当作新版本。
+> **版本说明**：稳定下载仍为 **v0.3.5**。主分支 **0.3.6-dev** 新增「一键默认九图」与「文字与图例」直达入口；新的独立字体调节功能可使用下方 0.3.6-dev 预发布包或主分支构建，不把已有稳定包当作新版本。
+
+**新功能预发布已提供下载：** [v0.3.6-dev Release](https://github.com/Jensen-Yao/ycscite/releases/tag/v0.3.6-dev) · [Windows 完整 ZIP](https://github.com/Jensen-Yao/ycscite/releases/download/v0.3.6-dev/Ycscite-0.3.6-dev-windows-x64.zip)。这是开发预览版，包含拖动排版、独立显隐、主图缩放 / 平移和保存排版，不替换 0.3.5 稳定版。
 
 ## 从导入文献，到留下研究材料
 

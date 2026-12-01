@@ -7,7 +7,9 @@
 
 ![Ycscite with public synthetic records](docs/images/workbench-en.png)
 
-> The stable download remains **v0.3.5**. Main-branch **0.3.6-dev** adds the default-nine shortcut and independent figure typography controls. These enhancements require a main-branch build; the existing release archive has not been replaced.
+> The stable download remains **v0.3.5**. Main-branch **0.3.6-dev** adds the default-nine shortcut and independent figure typography controls. These enhancements are available in the prerelease below or a main-branch build; the existing release archive has not been replaced.
+
+**Download the new-feature prerelease:** [v0.3.6-dev Release](https://github.com/Jensen-Yao/ycscite/releases/tag/v0.3.6-dev) · [Windows ZIP](https://github.com/Jensen-Yao/ycscite/releases/download/v0.3.6-dev/Ycscite-0.3.6-dev-windows-x64.zip). This published development preview includes independent dragging / visibility, plot zoom / pan and saved layout editing; stable v0.3.5 remains available.
 
 ## One analysis engine, several ways to work
 
